@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>STOMP JWT Test</title>
+  <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+</head>
+<body style="font-family: sans-serif; padding: 20px;">
+  <h3>STOMP + JWT Code Sync Test</h3>
+  <div>
+    <label>JWT Token:</label><br />
+    <input id="token" type="text" style="width: 500px;" placeholder="Paste Bearer token (without 'Bearer ')" />
+  </div><br />
+  <div>
+    <label>Session ID:</label><br />
+    <input id="sessionId" type="text" value="ccd5440d-cb10-4c66-8c7d-f1c9918f941c" style="width: 350px;" />
+  </div><br />
+  <button onclick="connect()">1. Connect & Subscribe</button>
+  <button onclick="sendCode()">2. Send Test Code</button>
+  <button onclick="disconnect()">Disconnect</button>
+
+  <h4>Logs:</h4>
+  <pre id="logs" style="background: #111; color: #0f0; padding: 12px; height: 260px; overflow-y: auto;"></pre>
+
+  <script>
+    let stompClient = null;
+    const log = (msg) => {
+      document.getElementById("logs").textContent += msg + "\n";
+    };
+
+    function connect() {
+      const token = document.getElementById("token").value.trim();
+      const sessionId = document.getElementById("sessionId").value.trim();
+
+      stompClient = new StompJs.Client({
+        brokerURL: "ws://localhost:8080/ws",
+        connectHeaders: {
+          Authorization: "Bearer " + token
+        },
+        debug: (str) => log("[DEBUG] " + str),
+        onConnect: (frame) => {
+          log("CONNECTED: " + frame);
+          stompClient.subscribe(`/topic/session/${sessionId}/code`, (message) => {
+            log("RECEIVED BROADCAST: " + message.body);
+          });
+        },
+        onStompError: (frame) => {
+          log("STOMP ERROR: " + frame.headers["message"] + " | " + frame.body);
+        },
+        onWebSocketError: (err) => {
+          log("WS ERROR: " + JSON.stringify(err));
+        }
+      });
+
+      stompClient.activate();
+    }
+
+    function sendCode() {
+      const sessionId = document.getElementById("sessionId").value.trim();
+      const payload = {
+        sessionId: sessionId,
+        code: "public class Main { public static void main(String[] args) { System.out.println(\"Hello\"); } }",
+        language: "java"
+      };
+      stompClient.publish({
+        destination: `/app/session/${sessionId}/code`,
+        body: JSON.stringify(payload)
+      });
+      log("SENT: " + JSON.stringify(payload));
+    }
+
+    function disconnect() {
+      if (stompClient) stompClient.deactivate();
+      log("DISCONNECTED");
+    }
+  </script>
+</body>
+</html>
